@@ -249,6 +249,10 @@ class DB {
     try { this.db.run("ALTER TABLE productos ADD COLUMN proveedor_id INTEGER"); } catch (_) {}
     try { this.db.run("ALTER TABLE ventas ADD COLUMN cliente_id INTEGER"); } catch (_) {}
     try { this.db.run("ALTER TABLE clientes ADD COLUMN ciudad TEXT"); } catch (_) {}
+    
+    // Migración: Quitar el impoconsumo a todos los productos viejos
+    try { this.db.run("UPDATE productos SET impoconsumo = 0 WHERE impoconsumo > 0"); } catch (_) {}
+    
     await this.save();
 
     // Migrar: nuevas claves de config para factura física
