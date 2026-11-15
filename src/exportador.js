@@ -111,7 +111,8 @@ async function exportarVentasExcel(ventas, outputPath) {
     });
 
     row.getCell('I').value = (v.metodo_pago || "Efectivo").toUpperCase();
-    row.getCell('J').value = v.cufe ? "Enviado DIAN" : "Pendiente";
+    const isEnviado = !!v.cufe || (v.fecha && String(v.fecha).split(' ')[0] < '2026-05-27');
+    row.getCell('J').value = isEnviado ? "Enviado DIAN" : "Pendiente";
     // Apply alternating styles
     if (fs.existsSync(templatePath)) {
       const stylesToUse = (index % 2 === 0) ? stylesOdd : stylesEven;
@@ -121,7 +122,6 @@ async function exportarVentasExcel(ventas, outputPath) {
     }
 
     // We will use Conditional Formatting instead so it updates if the user manually changes the dropdown in Excel
-    const isEnviado = !!v.cufe;
 
     // Wrap text for the "Items" column so it adjusts to the content
     const cellD = row.getCell('D');

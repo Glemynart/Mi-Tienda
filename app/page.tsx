@@ -11,6 +11,7 @@ import { Dashboard } from "@/components/pos/dashboard"
 import { Configuracion } from "@/components/pos/configuracion"
 import { CierreCaja } from "@/components/pos/cierre-caja"
 import { LoginScreen } from "@/components/pos/login-screen"
+import { AutoSyncDian } from "@/components/pos/auto-sync-dian"
 
 const sectionTitles: Record<string, string> = {
   vender: "Caja Registradora",
@@ -60,6 +61,7 @@ export default function POSPage() {
 
   return (
     <div className="h-screen flex bg-background text-foreground transition-colors duration-500 overflow-hidden">
+      <AutoSyncDian />
       <SidebarNav activeSection={activeSection} onSectionChange={setActiveSection} />
       
       <main className="flex-1 flex flex-col pl-64 transition-all duration-300 h-screen overflow-hidden">

@@ -42,6 +42,12 @@ contextBridge.exposeInMainWorld('api', {
     consultarAdquiriente:  (tipo, numero)  => ipcRenderer.invoke('factus:consultarAdquiriente', tipo, numero),
     emitirNotaCredito:     (datos)         => ipcRenderer.invoke('factus:emitirNotaCredito', datos),
     emitirNotaDebito:      (datos)         => ipcRenderer.invoke('factus:emitirNotaDebito', datos),
+    autoEmitirPendientes:  ()              => ipcRenderer.invoke('factus:autoEmitirPendientes'),
+    getPendientesDian:     ()              => ipcRenderer.invoke('factus:getPendientesDian'),
+    onAutoEmitidos:        (cb)            => {
+      ipcRenderer.on('factus:autoEmitidos', (_e, data) => cb(data));
+      return () => ipcRenderer.removeAllListeners('factus:autoEmitidos');
+    },
   },
   print: {
     ticket:    (html) => ipcRenderer.invoke('print:ticket', html),

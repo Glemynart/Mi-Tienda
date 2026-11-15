@@ -252,7 +252,36 @@ class DB {
     
     // Migración: Quitar el impoconsumo a todos los productos viejos
     try { this.db.run("UPDATE productos SET impoconsumo = 0 WHERE impoconsumo > 0"); } catch (_) {}
+
+    // Migración: Facturas antes del 27 de mayo de 2026 ya fueron emitidas con el software anterior.
+    // Marcarlas como emitidas para que salgan emitidas y no pendientes.
+    try {
+      this.db.run(`
+        UPDATE facturas_electronicas
+        SET cufe = 'EMITIDA_SOFTWARE_ANTERIOR',
+            numero = COALESCE(NULLIF(numero, ''), 'PREV-' || venta_id)
+        WHERE (cufe IS NULL OR cufe = '')
+          AND venta_id IN (
+            SELECT id FROM ventas WHERE substr(fecha, 1, 10) < '2026-05-27'
+          )
+      `);
+      this.db.run(`
+        INSERT INTO facturas_electronicas (venta_id, numero, cufe, qr, pdf_url, fecha)
+        SELECT v.id, 'PREV-' || v.id, 'EMITIDA_SOFTWARE_ANTERIOR', '', '', v.fecha
+        FROM ventas v
+        LEFT JOIN facturas_electronicas fe ON fe.venta_id = v.id
+        WHERE substr(v.fecha, 1, 10) < '2026-05-27'
+          AND (fe.id IS NULL OR fe.cufe IS NULL OR fe.cufe = '')
+      `);
+    } catch (e) {
+      console.warn('[DB] Migración facturas anteriores al 27 de mayo:', e.message);
+    }
     
+    // Si la fecha de corte estaba en 2026-10-06, ajustarla a 2026-05-27
+    try {
+      this.db.run("UPDATE configuracion SET valor = '2026-05-27' WHERE clave = 'auto_emit_fecha_inicio' AND (valor = '2026-10-06' OR valor > '2026-05-27')");
+    } catch (_) {}
+
     await this.save();
 
     // Migrar: nuevas claves de config para factura física
@@ -262,6 +291,8 @@ class DB {
       ['responsable_iva',    '0'],
       ['tipo_contribuyente', 'Persona Natural'],
       ['num_factura_fisica', '1'],
+      ['auto_emit_dian_activo', 'true'],
+      ['auto_emit_fecha_inicio', '2026-05-27'],
     ];
     for (const [k, v] of newKeys) {
       this.db.run('INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?,?)', [k, v]);
@@ -292,6 +323,8 @@ class DB {
       ['factus_username',      'sandboxv2@factus.com.co'],
       ['factus_password',      'sandbox2026%'],
       ['factus_rango_id',      ''],
+      ['auto_emit_dian_activo', 'true'],
+      ['auto_emit_fecha_inicio', '2026-05-27'],
     ];
     for (const [k, v] of defaultConfig) {
       this.db.run('INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?,?)', [k, v]);
@@ -627,11 +660,14 @@ class DB {
   getHistorial(fecha) {
     let sql = `
       SELECT v.id, v.total, v.pago, v.cambio, v.metodo_pago, v.fecha, v.subtotal_ventas, v.iva_total, v.impoconsumo_total,
+        v.cliente_id,
         group_concat(d.nombre || ' x' || d.cantidad, ', ') as resumen,
-        fe.cufe, fe.numero as numero_fe
+        fe.cufe, fe.numero as numero_fe,
+        c.nombre as cliente_nombre, c.identificacion as cliente_identificacion
       FROM ventas v
       LEFT JOIN detalle_venta d ON d.venta_id = v.id
       LEFT JOIN facturas_electronicas fe ON fe.venta_id = v.id
+      LEFT JOIN clientes c ON c.id = v.cliente_id
     `;
     const params = [];
     sql += ` WHERE (v.eliminado = 0 OR v.eliminado IS NULL)`;
@@ -749,12 +785,31 @@ class DB {
 
   // ── Facturas Electrónicas ────────────────────────────────
   async saveFactura({ ventaId, numero, cufe, qr, pdf }) {
+    this.db.run('DELETE FROM facturas_electronicas WHERE venta_id = ?', [ventaId]);
     this.db.run(
       'INSERT INTO facturas_electronicas (venta_id, numero, cufe, qr, pdf_url) VALUES (?,?,?,?,?)',
       [ventaId, numero || '', cufe || '', qr || '', pdf || '']
     );
     await this.save();
     return { ok: true };
+  }
+
+  getPendientesDian(fechaCorte = '2026-05-27') {
+    let sql = `
+      SELECT v.id, v.fecha, v.total, v.metodo_pago
+      FROM ventas v
+      LEFT JOIN facturas_electronicas fe ON fe.venta_id = v.id
+      WHERE (v.eliminado = 0 OR v.eliminado IS NULL)
+        AND (fe.cufe IS NULL OR fe.cufe = '')
+        AND substr(v.fecha, 1, 10) >= '2026-05-27'
+    `;
+    const params = [];
+    if (fechaCorte && fechaCorte > '2026-05-27') {
+      sql += ` AND substr(v.fecha, 1, 10) >= ?`;
+      params.push(fechaCorte);
+    }
+    sql += ` ORDER BY v.id ASC`;
+    return this._all(sql, params);
   }
 
   // ── Proveedores ───────────────────────────────────────────

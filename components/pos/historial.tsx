@@ -127,6 +127,9 @@ export function Historial() {
 
   useEffect(() => {
     loadVentas()
+    const handleSync = () => loadVentas()
+    window.addEventListener("dian-ventas-actualizadas", handleSync)
+    return () => window.removeEventListener("dian-ventas-actualizadas", handleSync)
   }, [])
 
   const loadVentas = async () => {
@@ -141,12 +144,26 @@ export function Historial() {
     }
   }
 
+  const isVentaEmitida = (v: any) => {
+    if (!v) return false;
+    if (v.cufe && String(v.cufe).trim().length > 0) return true;
+    const vFecha = v.fecha ? v.fecha.split(" ")[0] : "";
+    if (vFecha && vFecha < "2026-05-27") return true;
+    return false;
+  };
+
+  const isVentaSoftwareAnterior = (v: any) => {
+    if (!v) return false;
+    const vFecha = v.fecha ? v.fecha.split(" ")[0] : "";
+    return v.cufe === 'EMITIDA_SOFTWARE_ANTERIOR' || (Boolean(vFecha) && vFecha < "2026-05-27");
+  };
+
   const ventasFiltradas = ventas.filter((v) => {
     const vFecha = v.fecha ? v.fecha.split(" ")[0] : "";
     const matchFecha = !filtroFecha || vFecha.startsWith(filtroFecha);
     
-    // Si la venta tiene CUFE o qr_dian es "enviado", sino "pendiente"
-    const estadoDian = v.cufe ? "enviado" : "pendiente";
+    // Si la venta tiene CUFE o es anterior al 27 de mayo (emitida con software anterior) es "enviado" / emitida
+    const estadoDian = isVentaEmitida(v) ? "enviado" : "pendiente";
     const matchEstado = filtroEstado === "todos" || estadoDian === filtroEstado;
     return matchFecha && matchEstado;
   })
@@ -224,7 +241,7 @@ export function Historial() {
   };
 
   const emitirPendientes = async () => {
-    const pendientes = ventasFiltradas.filter(v => !v.cufe);
+    const pendientes = ventasFiltradas.filter(v => !isVentaEmitida(v));
     if (pendientes.length === 0) {
       toast.info("No hay facturas pendientes por enviar.");
       return;
@@ -473,18 +490,22 @@ export function Historial() {
         </table>
         
         <div class="sep"></div>
-        <div class="bold">CUFE:</div>
-        <div class="cufe">${cufe}</div>
-        
-        <div class="qr-container">
-          <img class="qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrData)}" />
-        </div>
-        
-        <div class="res">
-          <div>Resolución DIAN N° ${config.resolucion_dian || '187640000001'} Prefijo: ${prefijo} Habilitada del ${config.rango_inicio || '1'} al ${config.rango_fin || '10000'}</div>
-          ${config.resolucion_vigencia ? `<div>Vigencia: ${config.resolucion_vigencia}</div>` : ''}
-          <div class="bold" style="margin-top:4px">Proveedor Tecnológico: FACTUS S.A.S. NIT: 901724254-1</div>
-        </div>
+        ${isVentaSoftwareAnterior(data) ? `
+          <div class="sub bold center" style="margin: 6px 0; font-size: 11px;">FACTURA EMITIDA EN SOFTWARE ANTERIOR</div>
+        ` : `
+          <div class="bold">CUFE:</div>
+          <div class="cufe">${cufe}</div>
+          
+          <div class="qr-container">
+            <img class="qr-image" src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrData)}" />
+          </div>
+          
+          <div class="res">
+            <div>Resolución DIAN N° ${config.resolucion_dian || '187640000001'} Prefijo: ${prefijo} Habilitada del ${config.rango_inicio || '1'} al ${config.rango_fin || '10000'}</div>
+            ${config.resolucion_vigencia ? `<div>Vigencia: ${config.resolucion_vigencia}</div>` : ''}
+            <div class="bold" style="margin-top:4px">Proveedor Tecnológico: FACTUS S.A.S. NIT: 901724254-1</div>
+          </div>
+        `}
       ` : ''}
       
       <div class="footer">
@@ -522,13 +543,14 @@ export function Historial() {
     }
   }
 
-  const getEstadoDianBadge = (estado: string) => {
+  const getEstadoDianBadge = (estado: string, esSoftwareAnterior = false) => {
     switch (estado) {
       case "enviado":
+      case "emitido":
         return (
-          <Badge className="bg-emerald-500 hover:bg-emerald-600 border-0">
+          <Badge className="bg-emerald-500 hover:bg-emerald-600 border-0" title={esSoftwareAnterior ? "Factura emitida en software anterior" : "Factura emitida a la DIAN"}>
             <CheckCircle2 className="h-3 w-3 mr-1" />
-            Enviado
+            Emitida
           </Badge>
         )
       case "pendiente":
@@ -614,9 +636,9 @@ export function Historial() {
               <CheckCircle2 className="h-7 w-7 text-blue-500" />
             </div>
             <div>
-              <p className="text-sm font-medium text-muted-foreground/80 mb-1">Enviados DIAN</p>
+              <p className="text-sm font-medium text-muted-foreground/80 mb-1">Emitidas DIAN</p>
               <p className="text-3xl font-black tracking-tight text-foreground">
-                {ventas.filter((v) => !!v.cufe).length}
+                {ventas.filter((v) => isVentaEmitida(v)).length}
               </p>
             </div>
           </CardContent>
@@ -630,7 +652,7 @@ export function Historial() {
             <div>
               <p className="text-sm font-medium text-muted-foreground/80 mb-1">Pendientes DIAN</p>
               <p className="text-3xl font-black tracking-tight text-foreground">
-                {ventas.filter((v) => !v.cufe).length}
+                {ventas.filter((v) => !isVentaEmitida(v)).length}
               </p>
             </div>
           </CardContent>
@@ -668,7 +690,7 @@ export function Historial() {
             </SelectTrigger>
             <SelectContent className="backdrop-blur-xl bg-background/80">
               <SelectItem value="todos" className="cursor-pointer">Todos los estados</SelectItem>
-              <SelectItem value="enviado" className="cursor-pointer">Enviado</SelectItem>
+              <SelectItem value="enviado" className="cursor-pointer">Emitida</SelectItem>
               <SelectItem value="pendiente" className="cursor-pointer">Pendiente</SelectItem>
             </SelectContent>
           </Select>
@@ -708,7 +730,9 @@ export function Historial() {
               </TableHeader>
               <TableBody>
               {ventasPagina.map((venta) => {
-                const estado = venta.cufe ? "enviado" : "pendiente";
+                const emitida = isVentaEmitida(venta);
+                const estado = emitida ? "enviado" : "pendiente";
+                const esSoftwareAnterior = isVentaSoftwareAnterior(venta);
                 const vFechaObj = new Date(venta.fecha);
                 const fechaFormat = vFechaObj.toLocaleDateString('es-CO');
                 const horaFormat = vFechaObj.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
@@ -721,6 +745,11 @@ export function Historial() {
                     <div>
                       <p className="text-foreground font-medium">{fechaFormat}</p>
                       <p className="text-xs text-muted-foreground group-hover:text-foreground/70 transition-colors">{horaFormat}</p>
+                      {venta.cliente_nombre && (
+                        <p className="text-[11px] text-primary font-semibold truncate max-w-[140px]" title={venta.cliente_nombre}>
+                          {venta.cliente_nombre}
+                        </p>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="text-foreground max-w-[200px] truncate" title={venta.resumen}>
@@ -735,7 +764,7 @@ export function Historial() {
                       <span className="capitalize">{venta.metodo_pago || "Efectivo"}</span>
                     </div>
                   </TableCell>
-                  <TableCell>{getEstadoDianBadge(estado)}</TableCell>
+                  <TableCell>{getEstadoDianBadge(estado, esSoftwareAnterior)}</TableCell>
                   <TableCell className="pr-6">
                     <div className="flex gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                       <Button
@@ -747,7 +776,7 @@ export function Historial() {
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
-                      {!venta.cufe && (
+                      {!emitida && (
                         <Button size="icon" variant="ghost" className="h-8 w-8 text-primary hover:bg-primary/10 hover:scale-110 transition-all" title="Emitir Factura DIAN" onClick={() => emitirDian(venta)}>
                           <Send className="h-4 w-4" />
                         </Button>
@@ -761,7 +790,7 @@ export function Historial() {
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
-                      {venta.cufe && (
+                      {venta.cufe && !esSoftwareAnterior && (
                         <>
                           <Button 
                             size="icon" 
@@ -893,9 +922,24 @@ export function Historial() {
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Estado DIAN</p>
-                  <div className="mt-1">{getEstadoDianBadge(ventaDetalle.cufe ? "enviado" : "pendiente")}</div>
+                  <div className="mt-1">
+                    {getEstadoDianBadge(isVentaEmitida(ventaDetalle) ? "enviado" : "pendiente", isVentaSoftwareAnterior(ventaDetalle))}
+                  </div>
                 </div>
               </div>
+
+              {(ventaDetalle.cliente || ventaDetalle.cliente_nombre) && (
+                <div className="p-3 rounded-lg border border-border/50 bg-secondary/30">
+                  <p className="text-xs text-muted-foreground font-semibold">Cliente / Adquiriente</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {ventaDetalle.cliente?.nombre || ventaDetalle.cliente_nombre}
+                    {(ventaDetalle.cliente?.identificacion || ventaDetalle.cliente_identificacion) ? ` - ${ventaDetalle.cliente?.identificacion || ventaDetalle.cliente_identificacion}` : ''}
+                  </p>
+                  {(ventaDetalle.cliente?.email || ventaDetalle.cliente_email) && (
+                    <p className="text-xs text-muted-foreground">{ventaDetalle.cliente?.email || ventaDetalle.cliente_email}</p>
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-3 pt-4">
                 <Button 
@@ -906,7 +950,7 @@ export function Historial() {
                   <Download className="mr-2 h-4 w-4" />
                   Imprimir Ticket
                 </Button>
-                {!ventaDetalle.cufe && (
+                {!isVentaEmitida(ventaDetalle) && (
                   <Button className="flex-1" onClick={() => emitirDian(ventaDetalle)}>
                     <Send className="mr-2 h-4 w-4" />
                     Emitir DIAN

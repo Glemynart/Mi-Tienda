@@ -15,6 +15,7 @@ const authMiddleware = require('./src/auth-middleware');
 const BackupManager = require('./src/backup-manager');
 const DriveBackup = require('./src/drive-backup');
 const AutoUpdaterManager = require('./src/auto-updater');
+const AutoSyncDianService = require('./src/auto-sync-dian');
 
 // ─── URL de actualizaciones (ofuscada) ────────────────────────────────────────
 // Para cambiar la URL, ejecuta en Node.js:
@@ -37,6 +38,7 @@ let db;
 let backupManager;
 let driveBackup;
 let autoUpdaterMgr;
+let autoSyncDian;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -109,6 +111,13 @@ if (!gotTheLock) {
     startAutoBackup(backupManager);
 
     createWindow();
+
+    autoSyncDian = new AutoSyncDianService({
+      db,
+      getFactus,
+      getMainWindow: () => mainWindow
+    });
+    autoSyncDian.start();
 
     autoUpdaterMgr = new AutoUpdaterManager(mainWindow);
     await autoUpdaterMgr.init();
@@ -489,6 +498,8 @@ ipcMain.handle('factus:verificar', authMiddleware.requireRole('*')(async () => {
 ipcMain.handle('factus:emitir', authMiddleware.requireRole('*')(async (_, datos) => {
   const f = getFactus();
   if (!f) return { ok: false, error: 'Factus no configurado' };
+  
+  if (autoSyncDian) autoSyncDian.isBusy = true;
   try {
     const cfg    = db.getConfig();
     const rangoId = cfg.factus_rango_id || null;
@@ -502,12 +513,26 @@ ipcMain.handle('factus:emitir', authMiddleware.requireRole('*')(async (_, datos)
       numeroFactura: numInfo.prefix + numInfo.siguiente,
       rangoId: numInfo.rangoId,
     });
-    if (result.ok) db.saveFactura({ ventaId: datos.ventaId, ...result });
+    if (result.ok) await db.saveFactura({ ventaId: datos.ventaId, ...result });
     return result;
   } catch (err) {
     console.error('[Factus:emitir] ERROR COMPLETO:', err.message);
     return { ok: false, error: err.message };
+  } finally {
+    if (autoSyncDian) autoSyncDian.isBusy = false;
   }
+}));
+
+ipcMain.handle('factus:autoEmitirPendientes', authMiddleware.requireRole('*')(async () => {
+  if (!autoSyncDian) return { ok: false, error: 'Servicio de auto-emisión no inicializado' };
+  return autoSyncDian.syncPendientes('ipc-renderer');
+}));
+
+ipcMain.handle('factus:getPendientesDian', authMiddleware.requireRole('*')(async () => {
+  const cfg = db.getConfig();
+  const fechaCorte = cfg.auto_emit_fecha_inicio || '2026-05-27';
+  const pendientes = db.getPendientesDian(fechaCorte);
+  return { ok: true, pendientes, fechaCorte };
 }));
 
 ipcMain.handle('factus:getSiguienteNumero', authMiddleware.requireRole('*')(async () => {

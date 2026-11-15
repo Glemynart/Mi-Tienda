@@ -826,7 +826,7 @@ export function Vender() {
           }
         } catch (err: any) {
           console.error("Error al emitir factura:", err);
-          toast.error("Factura DIAN pendiente (sin internet o respuesta lenta). La venta se registró localmente.");
+          toast.error("Factura DIAN pendiente (sin internet o respuesta lenta). La venta se registró localmente y se emitirá automáticamente cuando vuelva el internet.");
         }
       }
 

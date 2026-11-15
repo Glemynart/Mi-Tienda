@@ -51,13 +51,17 @@ export function Configuracion() {
   })
 
   const [apiConfig, setApiConfig] = useState({
-    factus_base_url:      'https://api-sandbox.factus.com.co',
-    factus_client_id:     '',
-    factus_client_secret: '',
-    factus_username:      '',
-    factus_password:      '',
-    factus_rango_id:      '',
+    factus_base_url:        'https://api-sandbox.factus.com.co',
+    factus_client_id:       '',
+    factus_client_secret:   '',
+    factus_username:        '',
+    factus_password:        '',
+    factus_rango_id:        '',
+    auto_emit_dian_activo:  'true',
+    auto_emit_fecha_inicio: '2026-05-27',
   })
+
+  const [sincronizandoPendientes, setSincronizandoPendientes] = useState(false)
 
   const [impresora, setImpresora] = useState({
     impresora_habilitada: true,
@@ -94,12 +98,14 @@ export function Configuracion() {
           }))
           
           setApiConfig({
-            factus_base_url:      cfg.factus_base_url      || 'https://api-sandbox.factus.com.co',
-            factus_client_id:     cfg.factus_client_id     || '',
-            factus_client_secret: cfg.factus_client_secret || '',
-            factus_username:      cfg.factus_username      || '',
-            factus_password:      cfg.factus_password      || '',
-            factus_rango_id:      cfg.factus_rango_id      || '',
+            factus_base_url:        cfg.factus_base_url        || 'https://api-sandbox.factus.com.co',
+            factus_client_id:       cfg.factus_client_id       || '',
+            factus_client_secret:   cfg.factus_client_secret   || '',
+            factus_username:        cfg.factus_username        || '',
+            factus_password:        cfg.factus_password        || '',
+            factus_rango_id:        cfg.factus_rango_id        || '',
+            auto_emit_dian_activo:  cfg.auto_emit_dian_activo  !== 'false' && cfg.auto_emit_dian_activo !== false ? 'true' : 'false',
+            auto_emit_fecha_inicio: cfg.auto_emit_fecha_inicio || '2026-05-27',
           })
           
           setImpresora({
@@ -145,6 +151,33 @@ export function Configuracion() {
     } catch (err: any) {
       setConexionStatus('desconectado')
       toast.error('Error: ' + err.message)
+    }
+  }
+
+  const handleSincronizarAhora = async () => {
+    setSincronizandoPendientes(true)
+    try {
+      if (typeof window !== "undefined" && (window as any).api?.factus?.autoEmitirPendientes) {
+        toast.loading("Verificando y emitiendo facturas pendientes a la DIAN...", { id: "sync-manual" })
+        const res = await (window as any).api.factus.autoEmitirPendientes()
+        toast.dismiss("sync-manual")
+        if (res?.ok) {
+          if (res.emitted > 0) {
+            toast.success(`Se emitieron exitosamente ${res.emitted} factura(s) pendiente(s) a la DIAN.`)
+          } else if (res.total === 0) {
+            toast.info(`No hay facturas pendientes desde la fecha ${apiConfig.auto_emit_fecha_inicio || "2026-05-27"}.`)
+          } else {
+            toast.warning(`Hay ${res.total} venta(s) pendiente(s), pero no se emitieron. Verifique la conexión con Factus.`)
+          }
+        } else {
+          toast.error("Error al sincronizar: " + (res.error || "Desconocido"))
+        }
+      }
+    } catch (err: any) {
+      toast.dismiss("sync-manual")
+      toast.error("Error al sincronizar: " + err.message)
+    } finally {
+      setSincronizandoPendientes(false)
     }
   }
 
@@ -527,6 +560,56 @@ export function Configuracion() {
                 <p className="text-xs text-muted-foreground">
                   Puedes obtener los rangos disponibles verificando la conexión y consultando la sección DIAN de Factus.
                 </p>
+              </div>
+
+              {/* Auto-Emisión al Recuperar Internet */}
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Wifi className="h-4 w-4 text-primary" />
+                      <Label className="text-foreground font-semibold">Auto-Emisión al Recuperar Internet</Label>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Si una venta no se envía por corte o lentitud de internet, se emitirá automáticamente a la DIAN cuando se detecte conexión.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={apiConfig.auto_emit_dian_activo === 'true'}
+                    onCheckedChange={(checked) =>
+                      setApiConfig({ ...apiConfig, auto_emit_dian_activo: checked ? 'true' : 'false' })
+                    }
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-primary/10 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-foreground font-medium">Fecha de Corte (Solo nuevas desde)</Label>
+                    <Input
+                      type="date"
+                      value={apiConfig.auto_emit_fecha_inicio}
+                      onChange={(e) => setApiConfig({ ...apiConfig, auto_emit_fecha_inicio: e.target.value })}
+                      className="bg-background text-sm h-9"
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Las ventas de fechas anteriores a este día NO se emitirán automáticamente.
+                    </p>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSincronizarAhora}
+                      disabled={sincronizandoPendientes}
+                      className="border-primary/30 hover:bg-primary/10 text-primary w-full md:w-auto"
+                    >
+                      <RefreshCw className={`mr-2 h-3.5 w-3.5 ${sincronizandoPendientes ? "animate-spin" : ""}`} />
+                      {sincronizandoPendientes ? "Sincronizando..." : "Sincronizar Pendientes Ahora"}
+                    </Button>
+                  </div>
+                </div>
               </div>
 
               </CardContent>
