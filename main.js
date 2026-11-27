@@ -525,14 +525,23 @@ ipcMain.handle('factus:emitir', authMiddleware.requireRole('*')(async (_, datos)
 
 ipcMain.handle('factus:autoEmitirPendientes', authMiddleware.requireRole('*')(async () => {
   if (!autoSyncDian) return { ok: false, error: 'Servicio de auto-emisión no inicializado' };
-  return autoSyncDian.syncPendientes('ipc-renderer');
+  return autoSyncDian.syncPendientesDelDia('ipc-renderer');
 }));
 
 ipcMain.handle('factus:getPendientesDian', authMiddleware.requireRole('*')(async () => {
-  const cfg = db.getConfig();
-  const fechaCorte = cfg.auto_emit_fecha_inicio || '2026-05-27';
-  const pendientes = db.getPendientesDian(fechaCorte);
-  return { ok: true, pendientes, fechaCorte };
+  const hoy = db.getFechaHoyLocal ? db.getFechaHoyLocal() : new Date().toLocaleDateString('en-CA');
+  const pendientes = db.getPendientesDianHoy(hoy);
+  return { ok: true, pendientes, hoy };
+}));
+
+ipcMain.handle('network:status', authMiddleware.requireRole('*')(async () => {
+  if (!autoSyncDian) return { online: true };
+  return { online: autoSyncDian.isOnline };
+}));
+
+ipcMain.handle('network:checkInternet', authMiddleware.requireRole('*')(async () => {
+  if (!autoSyncDian) return true;
+  return autoSyncDian.checkInternet();
 }));
 
 ipcMain.handle('factus:getSiguienteNumero', authMiddleware.requireRole('*')(async () => {

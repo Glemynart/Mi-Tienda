@@ -794,6 +794,28 @@ class DB {
     return { ok: true };
   }
 
+  getFechaHoyLocal() {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  getPendientesDianHoy(fechaHoy = null) {
+    const hoy = fechaHoy || this.getFechaHoyLocal();
+    const sql = `
+      SELECT v.id, v.fecha, v.total, v.metodo_pago
+      FROM ventas v
+      LEFT JOIN facturas_electronicas fe ON fe.venta_id = v.id
+      WHERE (v.eliminado = 0 OR v.eliminado IS NULL)
+        AND (fe.cufe IS NULL OR fe.cufe = '')
+        AND substr(v.fecha, 1, 10) = ?
+      ORDER BY v.id ASC
+    `;
+    return this._all(sql, [hoy]);
+  }
+
   getPendientesDian(fechaCorte = '2026-05-27') {
     let sql = `
       SELECT v.id, v.fecha, v.total, v.metodo_pago

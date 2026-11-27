@@ -158,16 +158,16 @@ export function Configuracion() {
     setSincronizandoPendientes(true)
     try {
       if (typeof window !== "undefined" && (window as any).api?.factus?.autoEmitirPendientes) {
-        toast.loading("Verificando y emitiendo facturas pendientes a la DIAN...", { id: "sync-manual" })
+        toast.loading("Comprobando internet y emitiendo facturas pendientes de hoy...", { id: "sync-manual" })
         const res = await (window as any).api.factus.autoEmitirPendientes()
         toast.dismiss("sync-manual")
         if (res?.ok) {
           if (res.emitted > 0) {
-            toast.success(`Se emitieron exitosamente ${res.emitted} factura(s) pendiente(s) a la DIAN.`)
+            toast.success(`Se emitieron exitosamente ${res.emitted} factura(s) de hoy a la DIAN.`)
           } else if (res.total === 0) {
-            toast.info(`No hay facturas pendientes desde la fecha ${apiConfig.auto_emit_fecha_inicio || "2026-05-27"}.`)
+            toast.info(`No hay facturas pendientes del día de hoy (${res.hoy || 'hoy'}).`)
           } else {
-            toast.warning(`Hay ${res.total} venta(s) pendiente(s), pero no se emitieron. Verifique la conexión con Factus.`)
+            toast.warning(`Hay ${res.total} venta(s) de hoy pendientes, pero no se emitieron. Verifique la conexión con Factus.`)
           }
         } else {
           toast.error("Error al sincronizar: " + (res.error || "Desconocido"))
@@ -568,10 +568,10 @@ export function Configuracion() {
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
                       <Wifi className="h-4 w-4 text-primary" />
-                      <Label className="text-foreground font-semibold">Auto-Emisión al Recuperar Internet</Label>
+                      <Label className="text-foreground font-semibold">Comprobador de Internet y Auto-Emisión de Facturas del Día</Label>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Si una venta no se envía por corte o lentitud de internet, se emitirá automáticamente a la DIAN cuando se detecte conexión.
+                      El comprobador detecta periódicamente si hay conexión activa. Cuando vuelve el internet, emite automáticamente las facturas pendientes creadas el mismo día de hoy (sin procesar facturas viejas).
                     </p>
                   </div>
                   <Switch

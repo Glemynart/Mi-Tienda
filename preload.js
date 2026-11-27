@@ -33,6 +33,15 @@ contextBridge.exposeInMainWorld('api', {
     factoryReset:         ()        => ipcRenderer.invoke('config:factoryReset'),
   },
 
+  network: {
+    getStatus:     ()   => ipcRenderer.invoke('network:status'),
+    checkInternet: ()   => ipcRenderer.invoke('network:checkInternet'),
+    onStatusChange: (cb) => {
+      const listener = (_e, data) => cb(data);
+      ipcRenderer.on('network:status', listener);
+      return () => ipcRenderer.removeListener('network:status', listener);
+    },
+  },
   factus: {
     verificar:             ()              => ipcRenderer.invoke('factus:verificar'),
     emitir:                (datos)         => ipcRenderer.invoke('factus:emitir', datos),

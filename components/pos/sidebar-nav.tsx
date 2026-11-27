@@ -32,10 +32,26 @@ const navItems = [
 export function SidebarNav({ activeSection, onSectionChange }: SidebarNavProps) {
   const [storeName, setStoreName] = useState("MiTienda POS")
   const [ownerName, setOwnerName] = useState("Administrador")
+  const [isOnline, setIsOnline] = useState<boolean>(true)
 
   useEffect(() => {
     loadConfig()
     window.addEventListener('config-updated', loadConfig)
+
+    if (typeof window !== "undefined" && (window as any).api?.network) {
+      (window as any).api.network.getStatus().then((res: any) => {
+        if (res && typeof res.online === 'boolean') setIsOnline(res.online)
+      }).catch(() => {})
+
+      const cleanup = (window as any).api.network.onStatusChange((data: any) => {
+        if (data && typeof data.online === 'boolean') setIsOnline(data.online)
+      })
+      return () => {
+        window.removeEventListener('config-updated', loadConfig)
+        if (cleanup) cleanup()
+      }
+    }
+
     return () => window.removeEventListener('config-updated', loadConfig)
   }, [])
 
@@ -69,7 +85,15 @@ export function SidebarNav({ activeSection, onSectionChange }: SidebarNavProps) 
         <div className="flex h-16 items-center border-b border-border px-6 mt-4">
           <div className="flex-1 min-w-0">
             <h1 className="text-xl font-black text-foreground tracking-tight text-gradient truncate">{storeName}</h1>
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mt-1">Punto de Venta</p>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className={cn(
+                "h-2 w-2 rounded-full shrink-0",
+                isOnline ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              )} />
+              <p className="text-[11px] text-muted-foreground font-medium truncate">
+                {isOnline ? "En línea (DIAN)" : "Modo Offline"}
+              </p>
+            </div>
           </div>
         </div>
 

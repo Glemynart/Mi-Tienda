@@ -242,17 +242,27 @@ export function Historial() {
 
   const emitirPendientes = async () => {
     const pendientes = ventasFiltradas.filter(v => !isVentaEmitida(v));
-    if (pendientes.length === 0) {
-      toast.info("No hay facturas pendientes por enviar.");
+    const hoyStr = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+
+    // Si no hay filtro de fecha seleccionado, emitir únicamente las del día de hoy (normativa DIAN)
+    const aProcesar = filtroFecha
+      ? pendientes
+      : pendientes.filter(v => (v.fecha ? v.fecha.split(" ")[0] : "") === hoyStr);
+
+    if (aProcesar.length === 0) {
+      toast.info(filtroFecha ? "No hay facturas pendientes en la fecha seleccionada." : "No hay facturas pendientes del día de hoy.");
       return;
     }
     
     let success = 0;
     let failed = 0;
     
-    toast.loading(`Enviando ${pendientes.length} facturas a la DIAN...`, { id: 'dian-batch' });
+    toast.loading(`Enviando ${aProcesar.length} factura(s) a la DIAN...`, { id: 'dian-batch' });
     
-    for (const venta of pendientes) {
+    for (const venta of aProcesar) {
       try {
         let ventaCompleta = await (window as any).api.ventas.get(venta.id);
         const clientePayload = ventaCompleta.cliente || { tipo: "CC", identificacion: "222222222222", nombre: "Consumidor Final" };

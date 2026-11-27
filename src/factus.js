@@ -347,6 +347,10 @@ class FactusClient {
         });
       });
 
+      req.setTimeout(15000, () => {
+        req.destroy(new Error('Tiempo de espera agotado al conectar con Factus API (Timeout de red)'));
+      });
+
       req.on('error', reject);
       if (body) req.write(body);
       req.end();
